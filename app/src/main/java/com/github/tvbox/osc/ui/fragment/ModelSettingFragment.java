@@ -97,6 +97,7 @@ public class ModelSettingFragment extends BaseLazyFragment {
     private TextView tvAutoSwitchLineText;
     private TextView tvRecStyleText;
     private TextView tvIjkCachePlay;
+    private TextView tvAutoPlayNext;
     private TextView tvHomeDefaultShow;
     private ApiDialog apiDialog;
     private boolean selectLocalLive;
@@ -166,6 +167,16 @@ public class ModelSettingFragment extends BaseLazyFragment {
         tvPlay.setText(PlayerHelper.getPlayerName(Hawk.get(HawkConfig.PLAY_TYPE, 2)));
         tvRender.setText(PlayerHelper.getRenderName(Hawk.get(HawkConfig.PLAY_RENDER, 0)));
         tvIjkCachePlay.setText(Hawk.get(HawkConfig.IJK_CACHE_PLAY, false) ? "开启" : "关闭");
+        tvAutoPlayNext = findViewById(R.id.autoPlayNextText);
+        tvAutoPlayNext.setText(Hawk.get(HawkConfig.AUTO_PLAY_NEXT, true) ? "开启" : "关闭");
+        findViewById(R.id.llAutoPlayNext).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                FastClickCheckUtil.check(v);
+                Hawk.put(HawkConfig.AUTO_PLAY_NEXT, !Hawk.get(HawkConfig.AUTO_PLAY_NEXT, true));
+                tvAutoPlayNext.setText(Hawk.get(HawkConfig.AUTO_PLAY_NEXT, true) ? "开启" : "关闭");
+            }
+        });
         tvHomeDefaultShow = findViewById(R.id.tvHomeText);
         tvHomeDefaultShow.setText(Hawk.get(HawkConfig.DEFAULT_LOAD_LIVE, false) ? "直播" : "点播");
         findViewById(R.id.llDebug).setOnClickListener(new View.OnClickListener() {

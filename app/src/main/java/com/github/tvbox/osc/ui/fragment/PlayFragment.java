@@ -1583,6 +1583,12 @@ public class PlayFragment extends BaseLazyFragment {
     private SourceBean sourceBean;
 
     public void playNext(boolean isProgress) {
+        // 关闭自动连播时：本集播完不自动进入下一集，停在当前画面并唤出控制条
+        if (isProgress && !Hawk.get(HawkConfig.AUTO_PLAY_NEXT, true)) {
+            if (mController != null) mController.showBottom();
+            Toast.makeText(requireContext(), "本集已播完，自动连播已关闭", Toast.LENGTH_SHORT).show();
+            return;
+        }
         triedLineFlags.clear();
         boolean hasNext;
         if (mVodInfo == null || mVodInfo.seriesMap.get(mVodInfo.playFlag) == null) {
