@@ -38,6 +38,7 @@ import com.github.tvbox.osc.ui.dialog.SearchRemoteTvDialog;
 import com.github.tvbox.osc.ui.dialog.SelectDialog;
 import com.github.tvbox.osc.ui.dialog.XWalkInitDialog;
 import com.github.tvbox.osc.util.DanmuHelper;
+import com.github.tvbox.osc.util.AutoExitManager;
 import com.github.tvbox.osc.util.FastClickCheckUtil;
 import com.github.tvbox.osc.util.FileUtils;
 import com.github.tvbox.osc.util.HawkConfig;
@@ -98,6 +99,7 @@ public class ModelSettingFragment extends BaseLazyFragment {
     private TextView tvRecStyleText;
     private TextView tvIjkCachePlay;
     private TextView tvAutoPlayNext;
+    private TextView tvAutoExit;
     private TextView tvHomeDefaultShow;
     private ApiDialog apiDialog;
     private boolean selectLocalLive;
@@ -175,6 +177,27 @@ public class ModelSettingFragment extends BaseLazyFragment {
                 FastClickCheckUtil.check(v);
                 Hawk.put(HawkConfig.AUTO_PLAY_NEXT, !Hawk.get(HawkConfig.AUTO_PLAY_NEXT, true));
                 tvAutoPlayNext.setText(Hawk.get(HawkConfig.AUTO_PLAY_NEXT, true) ? "开启" : "关闭");
+            }
+        });
+        tvAutoExit = findViewById(R.id.autoExitText);
+        tvAutoExit.setText(AutoExitManager.getMinutesName(AutoExitManager.getMinutes()));
+        findViewById(R.id.llAutoExit).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                FastClickCheckUtil.check(v);
+                int cur = AutoExitManager.getMinutes();
+                int next;
+                if (cur <= 0) {
+                    next = 15;
+                } else if (cur < 30) {
+                    next = 30;
+                } else if (cur < 60) {
+                    next = 60;
+                } else {
+                    next = 0;
+                }
+                Hawk.put(HawkConfig.AUTO_EXIT_MINUTES, next);
+                tvAutoExit.setText(AutoExitManager.getMinutesName(next));
             }
         });
         tvHomeDefaultShow = findViewById(R.id.tvHomeText);

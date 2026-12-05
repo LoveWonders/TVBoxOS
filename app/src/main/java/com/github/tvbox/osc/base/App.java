@@ -40,6 +40,9 @@ public class App extends MultiDexApplication {
     public void onCreate() {
         super.onCreate();
         instance = this;
+        // 崩溃日志落地，方便排查
+        com.github.tvbox.osc.util.CrashHandler.install();
+        com.github.tvbox.osc.util.AutoExitManager.install(this);
         initParams();
         // OKGo
         OkGoHelper.init(); //台标获取

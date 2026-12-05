@@ -94,7 +94,7 @@ public class DanmuSettingDialog extends BaseDialog {
             EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_SET_DANMU_SETTINGS, false));
         });
         sizeAdd.setOnClickListener(v -> {
-            if (size.get() >= 20) return;
+            if (size.get() >= 40) return;
             size.incrementAndGet();
             DanmuHelper.setSizeScale(size.get() / 10f);
             renderSize(sizeText, size.get());

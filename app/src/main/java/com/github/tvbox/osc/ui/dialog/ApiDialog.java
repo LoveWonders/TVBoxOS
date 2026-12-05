@@ -136,10 +136,10 @@ public class ApiDialog extends BaseDialog {
                                 @Override
                                 public void onDenied(List<String> permissions, boolean never) {
                                     if (never) {
-                                        Toast.makeText(getContext(), "获取存储权限失败,请在系统设置中开启", Toast.LENGTH_SHORT).show();
-                                        XXPermissions.startPermissionActivity((Activity) getContext(), permissions);
+                                        // 部分电视没有应用详情页，跳转系统设置容易失败，这里改为直接说明
+                                        Toast.makeText(getContext(), "系统已禁止本应用访问存储，无法再次弹窗授权；本地文件功能将不可用，可直接在下方输入框填写配置网址", Toast.LENGTH_LONG).show();
                                     } else {
-                                        Toast.makeText(getContext(), "获取存储权限失败", Toast.LENGTH_SHORT).show();
+                                        Toast.makeText(getContext(), "获取存储权限失败，本地文件功能将不可用", Toast.LENGTH_SHORT).show();
                                     }
                                 }
                             });

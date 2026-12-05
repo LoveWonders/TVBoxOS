@@ -330,7 +330,9 @@ public class Parser extends BaseDanmakuParser {
             BaseDanmaku item = mContext.mDanmakuFactory.createDanmaku(type, mContext);
             if (item == null) return null;
             long time = (long) (Float.parseFloat(values[0]) * 1000);
-            float size = Float.parseFloat(values[2]) * Math.max(1.0f, mDispDensity - 0.6f);
+            // 以 1920 宽为基准按屏宽等比放大：1080p 不变，4K 翻倍，避免大屏弹幕过小
+            float widthScale = Math.max(1.0f, mDispWidth / 1920f);
+            float size = Float.parseFloat(values[2]) * Math.max(1.0f, mDispDensity - 0.6f) * widthScale;
             int color = DanmuHelper.useRandomColor()
                     ? DanmuHelper.randomColor()
                     : (int) ((0x00000000ff000000L | Long.parseLong(values[3])) & 0x00000000ffffffffL);

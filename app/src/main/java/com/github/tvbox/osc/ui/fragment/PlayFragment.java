@@ -1525,6 +1525,20 @@ public class PlayFragment extends BaseLazyFragment {
         super.onPause();
         if (mVideoView != null && !exitingPreview && !hasAudioOnlyPlayback()) {
             mVideoView.pause();
+            saveCurrentProgress();
+        }
+    }
+
+    /**
+     * 退到后台时主动落一次进度，避免被系统回收或闲置自动退出后进度回退
+     */
+    private void saveCurrentProgress() {
+        if (mVideoView == null || previewMode || TextUtils.isEmpty(progressKey)) {
+            return;
+        }
+        long pos = mVideoView.getCurrentPosition();
+        if (pos > 0) {
+            CacheManager.save(MD5.string2MD5(progressKey), pos);
         }
     }
 

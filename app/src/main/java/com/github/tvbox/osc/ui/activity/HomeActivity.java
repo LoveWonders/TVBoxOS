@@ -179,15 +179,19 @@ public class HomeActivity extends BaseActivity {
     private void ensureStoragePermission() {
         try {
             if (hasPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)) return;
+            // 只在首次启动问一次，用户拒绝后不再反复打扰；需要时可在配置页手动点"存储权限"
+            if (Hawk.get(HawkConfig.STORAGE_PERMISSION_ASKED, false)) return;
             XXPermissions.with(this)
                     .permission(Permission.Group.STORAGE)
                     .request(new OnPermissionCallback() {
                         @Override
                         public void onGranted(List<String> permissions, boolean all) {
+                            Hawk.put(HawkConfig.STORAGE_PERMISSION_ASKED, true);
                         }
 
                         @Override
                         public void onDenied(List<String> permissions, boolean never) {
+                            Hawk.put(HawkConfig.STORAGE_PERMISSION_ASKED, true);
                         }
                     });
         } catch (Throwable th) {

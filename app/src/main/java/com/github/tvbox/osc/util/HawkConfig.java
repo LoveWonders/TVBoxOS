@@ -65,6 +65,8 @@ public class HawkConfig {
     public static final String DANMU_SPEED = "danmu_speed";
     public static final String DANMU_ALPHA = "danmu_alpha";
     public static final String DANMU_SIZE_SCALE = "danmu_size_scale";
+    public static final String STORAGE_PERMISSION_ASKED = "storage_permission_asked";
+    public static final String AUTO_EXIT_MINUTES = "auto_exit_minutes";
     public static final String DANMU_RANDOM_COLOR = "danmu_random_color";
     public static final String DANMU_API = "danmu_api";
     public static boolean hotVodDelete;
