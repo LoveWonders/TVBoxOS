@@ -1,13 +1,38 @@
 apply plugin: 'com.android.application'
 
+// 签名信息从 local.properties 读取。该文件已被 .gitignore 忽略，不会进入代码仓库。
+// 需要填写 signing.storeFile / signing.storePassword / signing.keyAlias / signing.keyPassword
+def localProps = new Properties()
+def localPropsFile = rootProject.file('local.properties')
+if (localPropsFile.exists()) {
+    localPropsFile.withInputStream { localProps.load(it) }
+}
+def signingStoreFile = localProps.getProperty('signing.storeFile', '../keystore/tvbox.keystore')
+def signingStorePassword = localProps.getProperty('signing.storePassword', '')
+def signingKeyAlias = localProps.getProperty('signing.keyAlias', 'tvbox')
+def signingKeyPassword = localProps.getProperty('signing.keyPassword', '')
+
 android {
     compileSdkVersion 33
 
+    signingConfigs {
+        release {
+            storeFile file(signingStoreFile)
+            storePassword signingStorePassword
+            keyAlias signingKeyAlias
+            keyPassword signingKeyPassword
+            v1SigningEnabled true
+            v2SigningEnabled true
+            enableV3Signing = true
+            enableV4Signing = true
+        }
+    }
+
     defaultConfig {
-        applicationId 'com.github.tvbox.osc.jun'
+        applicationId 'com.tvbox.osc.custom'
         targetSdkVersion 28
-        versionCode 1
-        versionName '1.0.0'
+        versionCode 3
+        versionName '1.0.2-custom-20261121'
         multiDexEnabled true
         //设置room的Schema的位置
         javaCompileOptions {
@@ -102,6 +127,7 @@ android {
         }
         release {
             minifyEnabled true
+            signingConfig signingConfigs.release
         }
     }
 
@@ -182,9 +208,6 @@ dependencies {
 
     implementation project(":player")
     implementation project(":quickjs")
-    pythonImplementation project(":pyramid")
-    python32Implementation project(":pyramid")
-    python64Implementation project(":pyramid")
 
 
     implementation 'com.lzy.net:okgo:3.0.4'
