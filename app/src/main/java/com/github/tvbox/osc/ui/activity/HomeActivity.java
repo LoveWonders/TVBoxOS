@@ -58,6 +58,9 @@ import com.github.tvbox.osc.util.FileUtils;
 import com.github.tvbox.osc.util.HawkConfig;
 import com.github.tvbox.osc.util.LOG;
 import com.github.tvbox.osc.util.MD5;
+import com.hjq.permissions.OnPermissionCallback;
+import com.hjq.permissions.Permission;
+import com.hjq.permissions.XXPermissions;
 import com.github.tvbox.osc.viewmodel.SourceViewModel;
 import com.orhanobut.hawk.Hawk;
 import com.owen.tvrecyclerview.widget.TvRecyclerView;
@@ -154,6 +157,7 @@ public class HomeActivity extends BaseActivity {
 
     @Override
     protected void init() {
+        ensureStoragePermission();
         EventBus.getDefault().register(this);
         eventBusRegistered = true;
         ControlManager.get().startServer();
@@ -166,6 +170,29 @@ public class HomeActivity extends BaseActivity {
             useCacheConfig = bundle.getBoolean("useCache", false);
         }
         initData();
+    }
+
+    /**
+     * 启动时主动申请存储权限。手机扫码推送的网页需要读取电视本地目录，
+     * 没有权限时会整页卡在"加载中"，所以这里先申请一次。
+     */
+    private void ensureStoragePermission() {
+        try {
+            if (hasPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)) return;
+            XXPermissions.with(this)
+                    .permission(Permission.Group.STORAGE)
+                    .request(new OnPermissionCallback() {
+                        @Override
+                        public void onGranted(List<String> permissions, boolean all) {
+                        }
+
+                        @Override
+                        public void onDenied(List<String> permissions, boolean never) {
+                        }
+                    });
+        } catch (Throwable th) {
+            th.printStackTrace();
+        }
     }
 
     private void initView() {

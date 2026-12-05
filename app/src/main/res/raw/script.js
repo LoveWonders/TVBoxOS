@@ -105,35 +105,63 @@ function hideFileInfo() {
 
 function listFile(path) {
     $('#loadingToast').show();
-    $.get('/file/' + path, function (res) {
-        let info = JSON.parse(res);
-        let parent = info.parent;
-        let canDel = info.del === 1;
-        current_root = path;
-        current_parent = parent;
-        current_remote = info.remote;
-        let array = info.files;
-        if (path === '' && array.length == 0)
-            warnToast('读取本地文件失败，可能没有存储权限');
-        clear_list();
-        if (parent !== '.')
-            add_file(tpl_top(parent));
-
-        if (canDel) {
-            $('#delCurFolder').show();
-        } else {
-            $('#delCurFolder').hide();
+    let finished = false;
+    function finish() {
+        if (!finished) {
+            finished = true;
+            $('#loadingToast').hide();
         }
-
-        array.forEach(node => {
-            if (node.dir === 1) {
-                add_file(tpl_dir(node.name, node.time, node.path));
-            } else {
-                add_file(tpl_file(node.name, node.time, node.path, canDel));
+    }
+    $.ajax({
+        url: '/file/' + path,
+        type: 'GET',
+        dataType: 'text',
+        timeout: 8000,
+        success: function (res) {
+            try {
+                renderFileList(res, path);
+            } catch (e) {
+                warnToast('本地文件列表读取失败，可不选文件，直接填写下面的网址');
             }
-        });
-        $('#loadingToast').hide();
-    })
+            finish();
+        },
+        error: function () {
+            warnToast('读取电视本地文件失败，可跳过此项，直接填写下面的配置网址');
+            finish();
+        }
+    });
+}
+
+function renderFileList(res, path) {
+    let info = JSON.parse(res);
+    let parent = info.parent;
+    let canDel = info.del === 1;
+    current_root = path;
+    current_parent = parent;
+    current_remote = info.remote;
+    let array = info.files || [];
+    if (info.error) {
+        warnToast(info.error);
+    } else if (path === '' && array.length == 0) {
+        warnToast('读取本地文件失败，可能没有存储权限');
+    }
+    clear_list();
+    if (parent !== '.')
+        add_file(tpl_top(parent));
+
+    if (canDel) {
+        $('#delCurFolder').show();
+    } else {
+        $('#delCurFolder').hide();
+    }
+
+    array.forEach(node => {
+        if (node.dir === 1) {
+            add_file(tpl_dir(node.name, node.time, node.path));
+        } else {
+            add_file(tpl_file(node.name, node.time, node.path, canDel));
+        }
+    });
 }
 
 function warnToast(msg) {

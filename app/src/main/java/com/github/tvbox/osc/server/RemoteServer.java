@@ -168,22 +168,12 @@ public class RemoteServer extends NanoHTTPD {
                     return NanoHTTPD.newFixedLengthResponse(Response.Status.OK, "application/json; charset=utf-8", progress.toString());
                 }
                 if (fileName.startsWith("/file/")) {
+                    // 任何异常都返回合法 JSON，避免连接被中断导致手机端网页永久卡在"加载中"
                     try {
                         String f = fileName.substring(6);
-                        String root = Environment.getExternalStorageDirectory().getAbsolutePath();
-                        String file = root + "/" + f;
-                        File localFile = new File(file);
-                        if (localFile.exists()) {
-                            if (localFile.isFile()) {
-                                return NanoHTTPD.newChunkedResponse(NanoHTTPD.Response.Status.OK, "application/octet-stream", new FileInputStream(localFile));
-                            } else {
-                                return NanoHTTPD.newFixedLengthResponse(NanoHTTPD.Response.Status.OK, NanoHTTPD.MIME_PLAINTEXT, fileList(root, f));
-                            }
-                        } else {
-                            return NanoHTTPD.newFixedLengthResponse(NanoHTTPD.Response.Status.INTERNAL_ERROR, NanoHTTPD.MIME_PLAINTEXT, "File " + file + " not found!");
-                        }
+                        return serveLocalFile(mContext, f);
                     } catch (Throwable th) {
-                        return NanoHTTPD.newFixedLengthResponse(NanoHTTPD.Response.Status.INTERNAL_ERROR, NanoHTTPD.MIME_PLAINTEXT, th.getMessage());
+                        return storageErrorResponse("文件访问异常：" + (th.getMessage() == null ? th.toString() : th.getMessage()));
                     }
                 } else if (fileName.equals("/dns-query")) {
                     String name = session.getParms().get("name");
@@ -574,11 +564,77 @@ public class RemoteServer extends NanoHTTPD {
         return sdf.format(date);
     }
 
+    /**
+     * 返回应用可访问的存储根目录。外部存储不可读时回退到应用专属目录，
+     * 保证网页端的本地文件面板至少不会整页卡死。
+     */
+    public static File getStorageRoot(Context context) {
+        try {
+            File primary = Environment.getExternalStorageDirectory();
+            if (primary != null && primary.exists() && primary.listFiles() != null) {
+                return primary;
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            File fallback = context.getExternalFilesDir(null);
+            if (fallback != null && fallback.exists()) return fallback;
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private String safeServerAddress() {
+        try {
+            return getServerAddress().replace("http://", "clan://");
+        } catch (Throwable th) {
+            return "clan://localhost/";
+        }
+    }
+
+    /** 统一用 JSON 报告错误，前端可以解析并正常关闭加载遮罩 */
+    private Response storageErrorResponse(String message) {
+        JsonObject info = new JsonObject();
+        info.addProperty("remote", safeServerAddress());
+        info.addProperty("del", 0);
+        info.addProperty("parent", ".");
+        info.add("files", new JsonArray());
+        info.addProperty("error", message == null ? "" : message);
+        return NanoHTTPD.newFixedLengthResponse(NanoHTTPD.Response.Status.OK, "application/json; charset=utf-8", info.toString());
+    }
+
+    private Response serveLocalFile(Context context, String path) {
+        File root = getStorageRoot(context);
+        if (root == null) {
+            return storageErrorResponse("无法访问存储空间，请在电视系统设置中给本应用开启存储权限");
+        }
+        File target = (path == null || path.isEmpty()) ? root : new File(root, path);
+        if (!target.exists()) {
+            return storageErrorResponse(path == null || path.isEmpty() ? "存储目录不可读" : "目录不存在：" + path);
+        }
+        if (target.isFile()) {
+            try {
+                return NanoHTTPD.newChunkedResponse(NanoHTTPD.Response.Status.OK, "application/octet-stream", new FileInputStream(target));
+            } catch (Throwable th) {
+                return storageErrorResponse("文件读取失败：" + (th.getMessage() == null ? th.toString() : th.getMessage()));
+            }
+        }
+        if (!target.canRead()) {
+            return storageErrorResponse("没有读取存储的权限，请在系统设置中允许后重试");
+        }
+        try {
+            return NanoHTTPD.newFixedLengthResponse(NanoHTTPD.Response.Status.OK, "application/json; charset=utf-8",
+                    fileList(root.getAbsolutePath(), path == null ? "" : path));
+        } catch (Throwable th) {
+            return storageErrorResponse("读取目录失败：" + (th.getMessage() == null ? th.toString() : th.getMessage()));
+        }
+    }
+
     String fileList(String root, String path) {
         File file = new File(root + "/" + path);
         File[] list = file.listFiles();
         JsonObject info = new JsonObject();
-        info.addProperty("remote", getServerAddress().replace("http://", "clan://"));
+        info.addProperty("remote", safeServerAddress());
         info.addProperty("del", 0);
         if (path.isEmpty()) {
             info.addProperty("parent", ".");
