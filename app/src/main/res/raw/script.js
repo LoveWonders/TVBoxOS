@@ -125,8 +125,10 @@ function listFile(path) {
             }
             finish();
         },
-        error: function () {
-            warnToast('读取电视本地文件失败，可跳过此项，直接填写下面的配置网址');
+        error: function (xhr) {
+            var extra = '';
+            if (xhr && xhr.status) extra = '（HTTP ' + xhr.status + '）';
+            warnToast('读取电视本地文件失败' + extra + '，可跳过此项，直接填写下面的配置网址');
             finish();
         }
     });
@@ -143,7 +145,8 @@ function renderFileList(res, path) {
     if (info.error) {
         warnToast(info.error);
     } else if (path === '' && array.length == 0) {
-        warnToast('读取本地文件失败，可能没有存储权限');
+        var rootTip = info.root ? ('（目录：' + info.root + '）') : '';
+        warnToast('存储目录为空，可直接填写下面的配置网址' + rootTip);
     }
     clear_list();
     if (parent !== '.')

@@ -4,7 +4,9 @@ import static com.github.tvbox.osc.util.RegexUtils.getPattern;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.content.pm.PackageManager;
 import android.net.wifi.WifiManager;
+import android.os.Build;
 import android.os.Environment;
 import android.text.TextUtils;
 import android.util.Base64;
@@ -175,16 +177,19 @@ public class RemoteServer extends NanoHTTPD {
                     } catch (Throwable th) {
                         return storageErrorResponse("文件访问异常：" + (th.getMessage() == null ? th.toString() : th.getMessage()));
                     }
-                } else if (fileName.startsWith("/log")) {
-                    // 手机浏览器访问 /log 可直接查看最近一次崩溃堆栈
+                } else if (fileName.startsWith("/diag")) {
+                    // 手机浏览器访问 /diag 可查看存储权限与目录的真实状态，用于排查"提示无权限"
                     try {
-                        File logFile = com.github.tvbox.osc.util.CrashHandler.latestLog();
-                        if (logFile == null || !logFile.exists()) {
-                            return NanoHTTPD.newFixedLengthResponse(Response.Status.OK, "text/plain; charset=utf-8", "暂无崩溃日志");
-                        }
-                        return NanoHTTPD.newFixedLengthResponse(Response.Status.OK, "text/plain; charset=utf-8", readText(logFile));
+                        return NanoHTTPD.newFixedLengthResponse(Response.Status.OK, "application/json; charset=utf-8", diagJson(mContext));
                     } catch (Throwable th) {
-                        return NanoHTTPD.newFixedLengthResponse(Response.Status.OK, "text/plain; charset=utf-8", "读取日志失败: " + th.getMessage());
+                        return storageErrorResponse("诊断失败：" + (th.getMessage() == null ? th.toString() : th.getMessage()));
+                    }
+                } else if (fileName.startsWith("/log")) {
+                    // 手机浏览器访问 /log：运行状态 + 存储权限 + 最近崩溃，一个页面看全
+                    try {
+                        return NanoHTTPD.newFixedLengthResponse(Response.Status.OK, "text/plain; charset=utf-8", runtimeReport(mContext));
+                    } catch (Throwable th) {
+                        return NanoHTTPD.newFixedLengthResponse(Response.Status.OK, "text/plain; charset=utf-8", "生成报告失败: " + th.getMessage());
                     }
                 } else if (fileName.equals("/dns-query")) {
                     String name = session.getParms().get("name");
@@ -623,6 +628,128 @@ public class RemoteServer extends NanoHTTPD {
      * 返回应用可访问的存储根目录。外部存储不可读时回退到应用专属目录，
      * 保证网页端的本地文件面板至少不会整页卡死。
      */
+    /** 是否真正持有存储读取权限 */
+    public static boolean hasStoragePermission(Context context) {
+        try {
+            if (Build.VERSION.SDK_INT < 23) {
+                return true;
+            }
+            return context.checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
+        } catch (Throwable th) {
+            return false;
+        }
+    }
+
+    /** /log 页面：运行状态 + 存储权限 + 最近崩溃，合并成一份纯文本报告 */
+    String runtimeReport(Context context) {
+        StringBuilder sb = new StringBuilder();
+        SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
+        sb.append("TVBox 自定义版 运行诊断\n");
+        sb.append("时间    : ").append(sdf.format(new java.util.Date())).append("\n");
+        sb.append("版本    : ").append(com.github.tvbox.osc.BuildConfig.VERSION_NAME)
+                .append(" (code ").append(com.github.tvbox.osc.BuildConfig.VERSION_CODE).append(")\n");
+        sb.append("包名    : ").append(context.getPackageName()).append("\n");
+        sb.append("服务地址: ").append(getServerAddress()).append("\n");
+        sb.append("\n");
+        sb.append("—— 存储与权限 ——\n");
+        try {
+            sb.append("系统 API  : ").append(Build.VERSION.SDK_INT).append("\n");
+            boolean read = hasStoragePermission(context);
+            sb.append("读权限    : ").append(read ? "已授予" : "未授予").append("\n");
+            boolean write = true;
+            if (Build.VERSION.SDK_INT >= 23) {
+                try {
+                    write = context.checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
+                } catch (Throwable th) {
+                    write = false;
+                }
+            }
+            sb.append("写权限    : ").append(write ? "已授予" : "未授予").append("\n");
+            File primary = Environment.getExternalStorageDirectory();
+            sb.append("主存储路径: ").append(primary == null ? "null" : primary.getAbsolutePath()).append("\n");
+            sb.append("主存储存在: ").append(primary != null && primary.exists() ? "是" : "否").append("\n");
+            sb.append("主存储可读: ").append(primary != null && primary.canRead() ? "是" : "否").append("\n");
+            int cnt;
+            try {
+                String[] names = primary == null ? null : primary.list();
+                cnt = names == null ? -1 : names.length;
+            } catch (Throwable th) {
+                cnt = -2;
+            }
+            sb.append("主存储文件数: ").append(cnt < 0 ? "读取失败(" + cnt + ")" : String.valueOf(cnt)).append("\n");
+            File root = getStorageRoot(context);
+            sb.append("实际使用目录: ").append(root == null ? "null" : root.getAbsolutePath()).append("\n");
+            File appDir = context.getExternalFilesDir(null);
+            sb.append("App私有目录 : ").append(appDir == null ? "null" : appDir.getAbsolutePath()).append("\n");
+            File[] kids = root == null ? null : root.listFiles();
+            sb.append("该目录文件数: ").append(kids == null ? "读取失败" : String.valueOf(kids.length)).append("\n");
+            sb.append("结论      : ");
+            if (root == null) {
+                sb.append("找不到可用的存储目录").append("\n");
+            } else if (!read) {
+                sb.append("系统判定未授予存储权限").append("\n");
+            } else if (kids == null) {
+                sb.append("目录存在但无法列出，可能被系统限制").append("\n");
+            } else if (kids.length == 0) {
+                sb.append("目录为空（权限正常，只是没有文件）").append("\n");
+            } else {
+                sb.append("正常").append("\n");
+            }
+        } catch (Throwable th) {
+            sb.append("状态采集失败: ").append(th.toString()).append("\n");
+        }
+        sb.append("\n");
+        sb.append("—— 最近崩溃 ——\n");
+        try {
+            File logFile = com.github.tvbox.osc.util.CrashHandler.latestLog();
+            if (logFile == null || !logFile.exists()) {
+                sb.append("暂无崩溃日志\n");
+            } else {
+                sb.append(readText(logFile));
+            }
+        } catch (Throwable th) {
+            sb.append("读取崩溃日志失败: ").append(th.getMessage()).append("\n");
+        }
+        return sb.toString();
+    }
+
+    /** 存储与权限的真实状态，供 /diag 与排查使用 */
+    static String diagJson(Context context) {
+        JsonObject o = new JsonObject();
+        try {
+            o.addProperty("sdk", Build.VERSION.SDK_INT);
+            o.addProperty("readGranted", hasStoragePermission(context));
+            boolean writeGranted = false;
+            try {
+                writeGranted = context.checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
+            } catch (Throwable ignored) {
+            }
+            o.addProperty("writeGranted", writeGranted);
+            File primary = Environment.getExternalStorageDirectory();
+            o.addProperty("primaryPath", primary == null ? "null" : primary.getAbsolutePath());
+            boolean exists = primary != null && primary.exists();
+            o.addProperty("primaryExists", exists);
+            boolean canRead = primary != null && primary.canRead();
+            o.addProperty("primaryCanRead", canRead);
+            int count = -1;
+            try {
+                String[] names = primary == null ? null : primary.list();
+                count = names == null ? -2 : names.length;
+            } catch (Throwable th) {
+                count = -3;
+            }
+            o.addProperty("primaryListCount", count);
+            File root = getStorageRoot(context);
+            o.addProperty("resolvedRoot", root == null ? "null" : root.getAbsolutePath());
+            File appDir = context.getExternalFilesDir(null);
+            o.addProperty("appDir", appDir == null ? "null" : appDir.getAbsolutePath());
+            o.addProperty("appDirExists", appDir != null && appDir.exists());
+        } catch (Throwable th) {
+            o.addProperty("diagError", th.toString());
+        }
+        return o.toString();
+    }
+
     public static File getStorageRoot(Context context) {
         try {
             File primary = Environment.getExternalStorageDirectory();
@@ -661,7 +788,10 @@ public class RemoteServer extends NanoHTTPD {
     private Response serveLocalFile(Context context, String path) {
         File root = getStorageRoot(context);
         if (root == null) {
-            return storageErrorResponse("无法访问存储空间，请在电视系统设置中给本应用开启存储权限");
+            return storageErrorResponse("无法定位存储目录（系统未授予存储权限，或存储不可用）。可打开 /diag 查看详细状态");
+        }
+        if (!hasStoragePermission(context)) {
+            return storageErrorResponse("系统判定未授予存储权限，请在系统设置中允许后重试。可打开 /diag 查看详细状态");
         }
         File target = (path == null || path.isEmpty()) ? root : safeResolve(root, path);
         if (target == null) {
@@ -692,6 +822,7 @@ public class RemoteServer extends NanoHTTPD {
         File file = new File(root + "/" + path);
         File[] list = file.listFiles();
         JsonObject info = new JsonObject();
+        info.addProperty("root", root);
         info.addProperty("remote", safeServerAddress());
         info.addProperty("del", 0);
         if (path.isEmpty()) {
